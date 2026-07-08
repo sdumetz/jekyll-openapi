@@ -78,4 +78,36 @@ class TestXMLRenderer < Minitest::Test
     assert_equal "", @renderer.render(nil)
     refute_empty @logger.messages
   end
+
+  def test_nullable_type_union_renders_first_non_null_member
+    schema = { "type" => %w[string null] }
+    assert_equal "<n>string</n>", @renderer.render(schema, "", "n")
+    assert_empty @logger.messages
+  end
+
+  def test_false_example_is_not_treated_as_absent
+    # example is only surfaced for string content; a falsy value must still count
+    # as present rather than falling through to the "string" placeholder.
+    schema = { "type" => "string", "example" => false }
+    assert_equal "<flag>false</flag>", @renderer.render(schema, "", "flag")
+  end
+
+  def test_schema_examples_array_is_used_for_content
+    # OpenAPI 3.1 spells a schema's examples as an array of values.
+    schema = { "type" => "string", "examples" => %w[doggie kitty] }
+    assert_equal "<pet>doggie</pet>", @renderer.render(schema, "", "pet")
+  end
+
+  def test_example_object_map_on_a_schema_is_not_interpreted
+    # A schema's `examples` must be an array in 3.1; the media-type Example Object
+    # map is not valid here, so it is not mined for a sample value.
+    schema = { "type" => "string", "examples" => { "a" => { "value" => "doggie" } } }
+    assert_equal "<pet>string</pet>", @renderer.render(schema, "", "pet")
+  end
+
+  def test_additional_properties_map_is_valid_not_a_warning
+    schema = { "additionalProperties" => { "type" => "string" } }
+    assert_equal "<map></map>", @renderer.render(schema, "", "map")
+    assert_empty @logger.messages
+  end
 end

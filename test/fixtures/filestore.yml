@@ -23,6 +23,8 @@ info:
     url: https://www.apache.org/licenses/LICENSE-2.0.html
 servers:
   - url: https://files.example.com
+security:
+  - session: []
 tags:
   - name: documents
     description: |
@@ -221,6 +223,14 @@ paths:
                     type: array
                     items: { type: number }
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+    bearer:
+      type: http
+      scheme: bearer
   parameters:
     docId:
       name: docId

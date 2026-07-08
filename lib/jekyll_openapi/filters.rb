@@ -9,7 +9,8 @@ module JekyllOpenAPI
   #
   # or register only a subset by wrapping the methods they want.
   module Filters
-    # Resolve every local $ref in an OpenAPI document (circular-safe)
+    # Replace every local $ref with a lazy, name-preserving Reference. Reads
+    # walk through transparently; recursion and reuse are handled (see Reference).
     def oapi_dereference(input)
       Dereferencer.new(input).dereference
     end
@@ -35,6 +36,21 @@ module JekyllOpenAPI
       document(input).tags
     end
 
+    # Named schema map of a full document (for a "Models" reference section)
+    def oapi_schemas(input)
+      document(input).schemas
+    end
+
+    # Named security scheme map of a full document
+    def oapi_security_schemes(input)
+      document(input).security_schemes
+    end
+
+    # Declared servers of a full document
+    def oapi_servers(input)
+      document(input).servers
+    end
+
     # Render a JSON-Schema as a TypeScript-like string
     def oapi_schema(input)
       SchemaRenderer::TypeScript.render(input)
@@ -48,10 +64,13 @@ module JekyllOpenAPI
     private
 
     # Memoize per input so several filter calls on the same document
-    # (tags, then operations per tag) only dereference it once.
+    # (tags, then operations per tag) only dereference it once. Keyed by object
+    # identity: the hash holds the input as key, so it can't be GC'd and have its
+    # object_id recycled onto a different document (which a bare object_id key
+    # would alias to a stale, wrong Document).
     def document(input)
-      @oapi_documents ||= {}
-      @oapi_documents[input.object_id] ||= Document.new(input)
+      @oapi_documents ||= {}.compare_by_identity
+      @oapi_documents[input] ||= Document.new(input)
     end
   end
 end

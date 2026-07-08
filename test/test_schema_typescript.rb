@@ -79,6 +79,16 @@ class TestTypeScriptRenderer < Minitest::Test
     assert_equal '"string" | null', @renderer.render({ "type" => %w[string null] })
   end
 
+  def test_additional_properties_true_renders_open_map
+    schema = { "type" => "object", "additionalProperties" => true }
+    assert_equal "{\n  [string]?: any\n}", @renderer.render(schema)
+  end
+
+  def test_additional_properties_false_is_a_closed_object
+    schema = { "type" => "object", "additionalProperties" => false }
+    assert_equal "{\n}", @renderer.render(schema)
+  end
+
   def test_one_of
     schema = { "oneOf" => [{ "type" => "string" }, { "type" => "integer" }] }
     assert_equal '"string" | integer', @renderer.render(schema)
@@ -105,5 +115,29 @@ class TestTypeScriptRenderer < Minitest::Test
     lines = result.split("\n")
     assert_equal "integer //line one", lines[0]
     assert_equal "        //line two", lines[1]
+  end
+
+  def test_reference_is_followed_and_inlined
+    doc = {
+      "components" => { "schemas" => { "Status" => { "type" => "string", "enum" => %w[on off] } } },
+      "root" => { "field" => { "$ref" => "#/components/schemas/Status" } },
+    }
+    linked = JekyllOpenAPI::Dereferencer.new(doc, logger: @logger).dereference
+    assert_equal '"on"|"off"', @renderer.render(linked.dig("root", "field"))
+    assert_empty @logger.messages
+  end
+
+  def test_recursive_schema_terminates_and_names_the_cycle
+    doc = { "components" => { "schemas" => {
+      "Node" => { "type" => "object", "properties" => {
+        "children" => { "type" => "array", "items" => { "$ref" => "#/components/schemas/Node" } },
+      } },
+    } } }
+    linked = JekyllOpenAPI::Dereferencer.new(doc, logger: @logger).dereference
+    result = @renderer.render(linked.dig("components", "schemas", "Node"))
+    # It expands one level, then prints the schema name where it would recurse.
+    assert_includes result, "children?: [ Node ]"
+    # ...and, unlike the old inliner, does not warn about the cut-off ref node.
+    assert_empty @logger.messages
   end
 end

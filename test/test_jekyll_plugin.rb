@@ -37,6 +37,23 @@ if defined?(Liquid)
       assert_equal '"a"|"b"', output
     end
 
+    def test_references_are_transparent_to_liquid_templates
+      JekyllOpenAPI::JekyllPlugin.register
+      doc = {
+        "components" => { "schemas" => { "Pet" => { "type" => "object", "title" => "A pet" } } },
+        "paths" => { "/pets" => { "get" => {
+          "responses" => { "200" => { "content" => { "application/json" => {
+            "schema" => { "$ref" => "#/components/schemas/Pet" },
+          } } } },
+        } } },
+      }
+      # Walk down to a $ref'd schema in a plain Liquid template and read a field
+      # off it: the Reference must behave like the resolved hash.
+      template = "{% assign op = doc | oapi_operations | first %}" \
+        "{{ op.operation.responses['200'].content['application/json'].schema.title }}"
+      assert_equal "A pet", Liquid::Template.parse(template).render("doc" => doc)
+    end
+
     def test_entry_point_installed_logger_adapter
       # lib/jekyll-openapi.rb was required with ::Jekyll defined, so the
       # adapter must have replaced the default stderr logger

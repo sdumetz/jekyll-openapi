@@ -71,6 +71,44 @@ class TestDocument < Minitest::Test
     schema = create.dig("operation", "requestBody", "content", "application/json", "schema")
     assert_equal "object", schema["type"]
   end
+
+  def test_vendor_extension_is_not_an_operation
+    # A hash-valued `x-` field that is vendor metadata (no Operation Object)
+    # must not surface as a phantom operation next to the real one.
+    doc = JekyllOpenAPI::Document.new({
+      "paths" => { "/things" => {
+        "x-codegen" => { "model" => "Thing", "package" => "com.acme" },
+        "get" => { "operationId" => "listThings", "responses" => { "200" => { "description" => "ok" } } },
+      } },
+    }, logger: @logger)
+    assert_equal %w[listThings], doc.operations.map { |op| op["operation"]["operationId"] }
+  end
+
+  def test_extension_method_carrying_an_operation_is_kept
+    doc = JekyllOpenAPI::Document.new({
+      "paths" => { "/things/{id}" => {
+        "x-purge" => { "operationId" => "purgeThing", "responses" => { "204" => { "description" => "gone" } } },
+      } },
+    }, logger: @logger)
+    op = doc.operations.first
+    assert_equal "purge", op["method"]
+    assert_equal "x-purge", op["raw_method"]
+    assert_equal "purgeThing", op["operation"]["operationId"]
+  end
+
+  def test_referenced_path_item_is_enumerated
+    # A path whose item is a $ref must still contribute its operations, the way
+    # the old inlining model did (regression guard for the lazy Reference model).
+    doc = JekyllOpenAPI::Document.new({
+      "components" => { "pathItems" => { "Foo" => {
+        "get" => { "operationId" => "getFoo", "responses" => { "200" => { "description" => "ok" } } },
+      } } },
+      "paths" => { "/foo" => { "$ref" => "#/components/pathItems/Foo" } },
+    }, logger: @logger)
+    assert_equal %w[getFoo], doc.operations.map { |op| op["operation"]["operationId"] }
+    assert_equal "/foo", doc.operations.first["path"]
+    assert_empty @logger.messages
+  end
 end
 
 class TestParameters < Minitest::Test

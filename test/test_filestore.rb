@@ -77,6 +77,22 @@ class TestFilestore < Minitest::Test
     assert_empty @logger.messages
   end
 
+  def test_object_model_exposes_components_without_raw_digging
+    assert_equal %w[AccessType Document DavResponse Multistatus Uid].sort, @doc.schemas.keys.sort
+    assert_equal %w[bearer session].sort, @doc.security_schemes.keys.sort
+    assert_equal "apiKey", @doc.security_schemes.dig("session", "type")
+    assert_equal ["https://files.example.com"], @doc.servers.map { |s| s["url"] }
+    assert_equal [{ "session" => [] }], @doc.security
+  end
+
+  def test_named_schemas_keep_their_references_for_linking
+    # The Document schema references Uid/AccessType by name; those stay as
+    # References so a "Models" page can cross-link instead of inlining.
+    access = @doc.schemas.dig("Document", "properties", "access")
+    assert_kind_of JekyllOpenAPI::Reference, access
+    assert_equal "AccessType", access.name
+  end
+
   ##
   # The whole point of the fixture: every schema reachable through the document
   # renders to something non-empty, with no warnings, the way it would when the

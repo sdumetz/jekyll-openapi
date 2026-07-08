@@ -1,10 +1,15 @@
 require_relative "json_pointer"
+require_relative "reference"
 
 module JekyllOpenAPI
   ##
-  # Recursively resolves local `$ref` pointers in an OpenAPI document.
-  # External references (other files, URLs) are left in place with a warning.
-  # Circular references are detected and left in place instead of recursing forever.
+  # Walks an OpenAPI document once and replaces every local `$ref` node with a
+  # lazy {Reference} instead of inlining its target. The reference graph and
+  # component names are preserved; targets are resolved on demand (see
+  # Reference), which keeps recursion finite and reused schemas shared.
+  #
+  # External references (other files, URLs) and unresolvable pointers surface a
+  # warning when they are first followed, not while linking.
   class Dereferencer
     def initialize(root, logger: JekyllOpenAPI.logger)
       @root = root
@@ -15,48 +20,29 @@ module JekyllOpenAPI
       new(root, logger: logger).dereference
     end
 
-    # @return a deep copy of the document with every local $ref replaced by its target
-    def dereference(node = @root, stack = [])
-      case node
-      when Hash
-        if node.key?("$ref")
-          resolve(node, stack)
-        else
-          node.transform_values { |value| dereference(value, stack) }
-        end
-      when Array
-        node.map { |value| dereference(value, stack) }
-      else
-        node
-      end
+    # @return a deep copy of the document with every `$ref` replaced by a
+    #   Reference that resolves lazily against the copy.
+    def dereference
+      context = Reference::Context.new(nil, @logger)
+      context.root = link(@root, context)
+      context.root
     end
 
     private
 
-    def resolve(node, stack)
-      ref = node["$ref"]
-      unless ref.is_a?(String) && ref.start_with?("#")
-        @logger.warn("external or invalid $ref left unresolved: #{ref.inspect}")
-        return node
-      end
-      if stack.include?(ref)
-        @logger.warn("circular $ref left unresolved: #{ref}")
-        return node
-      end
-
-      target = JSONPointer.resolve(@root, ref.delete_prefix("#"))
-      if target.nil?
-        @logger.warn("unresolvable $ref: #{ref}")
-        return node
-      end
-
-      resolved = dereference(target, stack + [ref])
-      # OpenAPI 3.1 allows summary/description as siblings of $ref, overriding the target's
-      overrides = node.slice("summary", "description")
-      if resolved.is_a?(Hash) && !overrides.empty?
-        resolved.merge(overrides)
+    def link(node, context)
+      case node
+      when Hash
+        if node.key?("$ref")
+          # summary/description may sit beside $ref and override the target (3.1)
+          Reference.new(node["$ref"], context, node.slice("summary", "description"))
+        else
+          node.transform_values { |value| link(value, context) }
+        end
+      when Array
+        node.map { |value| link(value, context) }
       else
-        resolved
+        node
       end
     end
   end
