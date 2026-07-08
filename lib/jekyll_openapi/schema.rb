@@ -52,6 +52,18 @@ module JekyllOpenAPI
       reference? ? @node.ref : nil
     end
 
+    # A local $ref to a named component — the kind an HTML renderer links to
+    # rather than inlines. External refs (no local name) return false.
+    def named_reference?
+      reference? && !name.nil?
+    end
+
+    # The use-site description sitting beside a $ref (a 3.1 sibling override),
+    # if any. Lets a renderer annotate a link without expanding its target.
+    def override_description
+      reference? ? @node.overrides["description"] : nil
+    end
+
     # Follow a `$ref` one hop.
     # @return [Schema] the target when resolvable,
     #   CYCLE when the ref is already on the current path,

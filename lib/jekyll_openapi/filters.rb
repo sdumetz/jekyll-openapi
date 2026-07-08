@@ -61,6 +61,18 @@ module JekyllOpenAPI
       SchemaRenderer::XML.render(input)
     end
 
+    # Render a JSON-Schema as semantic HTML, linking named component schemas to
+    # their #schema-<name> anchor instead of inlining them
+    def oapi_html_schema(input)
+      SchemaRenderer::HTML.render(input)
+    end
+
+    # Anchor id for a named schema, e.g. "Pet" => "schema-Pet". Use it for the
+    # matching `id` on a Models section so the renderer's links resolve.
+    def oapi_schema_anchor(name)
+      SchemaRenderer::HTML.anchor(name)
+    end
+
     private
 
     # Memoize per input so several filter calls on the same document

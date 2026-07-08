@@ -24,7 +24,7 @@ module JekyllOpenAPI
     # the logger. Populated by the Dereferencer once the whole tree is linked.
     Context = Struct.new(:root, :logger)
 
-    attr_reader :ref
+    attr_reader :ref, :overrides
 
     # @param ref [String] the raw pointer, e.g. "#/components/schemas/Pet"
     # @param context [Context] shared resolution state

@@ -109,15 +109,20 @@ yourself — see [examples/ruby/README.md](examples/ruby/README.md#liquid-filter
 
 | filter                  | input → output |
 |-------------------------|----------------|
-| `oapi_dereference`      | document → document with local `$ref`s resolved |
+| `oapi_dereference`      | document → document with local `$ref`s made navigable (lazy, name-preserving) |
 | `oapi_tags`             | document → tag list |
 | `oapi_operations`       | document (+ optional tag argument) → operation list |
 | `oapi_parameters`       | parameter list → grouped by location |
 | `oapi_merge_parameters` | path params, operation params → merged list |
+| `oapi_schemas`          | document → named component-schema map (for a Models section) |
+| `oapi_security_schemes` | document → named security-scheme map |
+| `oapi_servers`          | document → server list |
 | `oapi_schema`           | JSON-Schema → TypeScript-like string |
 | `oapi_xml_schema`       | JSON-Schema → simplified XML string |
+| `oapi_html_schema`      | JSON-Schema → semantic HTML; named component refs become links |
+| `oapi_schema_anchor`    | schema name → `schema-<name>` anchor id |
 
-The two schema filters turn a JSON-Schema into readable text, e.g.
+The text schema filters turn a JSON-Schema into readable text, e.g.
 `{{ content.schema | oapi_schema }}` produces:
 
 ```typescript
@@ -127,15 +132,24 @@ The two schema filters turn a JSON-Schema into readable text, e.g.
 }
 ```
 
-See [examples/jekyll/_includes/oapi/schema.html](examples/jekyll/_includes/oapi/schema.html)
-for choosing the renderer by content type.
+`oapi_html_schema` instead emits semantic, class-annotated HTML (`<dl>`/`<ul>`,
+never tables) in which a `$ref` to a named component schema renders as a link to
+`#schema-<name>` rather than being inlined — so operation bodies stay compact,
+reused types are cross-linked, and recursive schemas terminate. Pair it with
+`oapi_schemas` + `oapi_schema_anchor` to emit a matching "Models" section; see
+[examples/jekyll/_includes/oapi/models.html](examples/jekyll/_includes/oapi/models.html)
+and [schema.html](examples/jekyll/_includes/oapi/schema.html) (which picks a
+renderer by content type), styled by
+[_sass/oapi-schema.scss](examples/jekyll/_sass/oapi-schema.scss).
 
 ## Error handling
 
 The library never raises on malformed input: it warns through
 `JekyllOpenAPI.logger` (in Jekyll, routed to Jekyll's own logger) and degrades
-gracefully — unresolvable, external, and circular `$ref`s are left in place;
-invalid schemas render as `""`. Your build never breaks on a bad spec.
+gracefully — unresolvable and external `$ref`s are left in place and warn only
+when followed; recursive schemas terminate (rendered as a link, or their name in
+the text renderers); invalid schemas render as `""`. Your build never breaks on
+a bad spec.
 
 ## Compliance notes
 

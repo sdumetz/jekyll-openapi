@@ -7,6 +7,7 @@ require_relative "jekyll_openapi/schema"
 require_relative "jekyll_openapi/document"
 require_relative "jekyll_openapi/schema_renderer/typescript"
 require_relative "jekyll_openapi/schema_renderer/xml"
+require_relative "jekyll_openapi/schema_renderer/html"
 require_relative "jekyll_openapi/filters"
 
 module JekyllOpenAPI

@@ -37,6 +37,19 @@ if defined?(Liquid)
       assert_equal '"a"|"b"', output
     end
 
+    def test_html_schema_filter_links_named_refs
+      JekyllOpenAPI::JekyllPlugin.register
+      doc = {
+        "components" => { "schemas" => { "Pet" => { "type" => "object" } } },
+        "schema" => { "type" => "object", "properties" => { "pet" => { "$ref" => "#/components/schemas/Pet" } } },
+      }
+      linked = JekyllOpenAPI::Dereferencer.new(doc).dereference
+      out = Liquid::Template.parse("{{ schema | oapi_html_schema }}").render("schema" => linked["schema"])
+      assert_includes out, 'href="#schema-Pet">Pet</a>'
+      anchor = Liquid::Template.parse("{{ 'Pet' | oapi_schema_anchor }}").render
+      assert_equal "schema-Pet", anchor
+    end
+
     def test_references_are_transparent_to_liquid_templates
       JekyllOpenAPI::JekyllPlugin.register
       doc = {

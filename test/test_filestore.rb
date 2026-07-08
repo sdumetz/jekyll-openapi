@@ -93,6 +93,24 @@ class TestFilestore < Minitest::Test
     assert_equal "AccessType", access.name
   end
 
+  def test_html_schema_links_named_components
+    # The Document schema links its named sub-types rather than inlining them.
+    html = JekyllOpenAPI::SchemaRenderer::HTML.render(@doc.schemas["Document"], logger: @logger)
+    assert_includes html, 'href="#schema-AccessType"'
+    assert_includes html, 'href="#schema-Uid"'
+    assert_empty @logger.messages
+  end
+
+  def test_every_named_schema_renders_to_html_for_a_models_section
+    # A Models page anchors each definition with id == its link target.
+    @doc.schemas.each do |name, schema|
+      anchor = JekyllOpenAPI::SchemaRenderer::HTML.anchor(name)
+      assert_equal "schema-#{name}", anchor
+      refute_empty JekyllOpenAPI::SchemaRenderer::HTML.render(schema, logger: @logger), "empty HTML for #{name}"
+    end
+    assert_empty @logger.messages
+  end
+
   ##
   # The whole point of the fixture: every schema reachable through the document
   # renders to something non-empty, with no warnings, the way it would when the

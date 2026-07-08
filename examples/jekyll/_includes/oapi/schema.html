@@ -1,13 +1,19 @@
 {% comment %}
-  Renders a schema in the representation matching its content type.
+  Renders a schema. Three representations:
+    - "application/xml" content  -> XML example (text)
+    - representation="text"      -> TypeScript-like signature (text)
+    - default                    -> semantic, linked HTML; named component
+                                    schemas become links to the Models section
   Usage: {% include oapi/schema.html schema=someSchema type="application/json" %}
 {% endcomment %}
 {% unless include.schema %}
-  <pre><code>No schema provided</code></pre>
+  <div class="oapi-empty">No schema provided</div>
 {% else %}
   {% if include.type == "application/xml" %}
     {% highlight xml %}{{ include.schema | oapi_xml_schema }}{% endhighlight %}
-  {% else %}
+  {% elsif include.representation == "text" %}
     {% highlight typescript %}{{ include.schema | oapi_schema }}{% endhighlight %}
+  {% else %}
+    <div class="oapi-schema">{{ include.schema | oapi_html_schema }}</div>
   {% endif %}
 {% endunless %}
