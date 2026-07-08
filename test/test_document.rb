@@ -1,0 +1,89 @@
+require_relative "helper"
+
+class TestDocument < Minitest::Test
+  def setup
+    @logger = CollectingLogger.new
+    @doc = JekyllOpenAPI::Document.new(load_fixture("petstore.yml"), logger: @logger)
+  end
+
+  def test_load_file
+    doc = JekyllOpenAPI::Document.load_file(fixture_path("petstore.yml"))
+    assert_equal "Petstore", doc.info["title"]
+  end
+
+  def test_tags
+    assert_equal %w[pets store], @doc.tags.map { |t| t["name"] }
+  end
+
+  def test_operations_enumerates_all
+    assert_equal %w[listPets createPet purgePet getInventory],
+      @doc.operations.map { |op| op["operation"]["operationId"] }
+  end
+
+  def test_operations_filtered_by_tag
+    assert_equal %w[getInventory],
+      @doc.operations(tag: "store").map { |op| op["operation"]["operationId"] }
+  end
+
+  def test_extension_method_normalized
+    purge = @doc.operations.find { |op| op["operation"]["operationId"] == "purgePet" }
+    assert_equal "purge", purge["method"]
+    assert_equal "x-purge", purge["raw_method"]
+    assert_equal "/pets/{petId}", purge["path"]
+  end
+
+  def test_path_item_fields_are_not_operations
+    paths = @doc.operations.map { |op| op["raw_method"] }
+    refute_includes paths, "parameters"
+    refute_includes paths, "summary"
+  end
+
+  def test_path_level_parameters_are_inherited
+    list = @doc.operations.find { |op| op["operation"]["operationId"] == "listPets" }
+    names = list["parameters"].map { |p| p["name"] }.sort
+    assert_equal %w[limit trace], names
+  end
+
+  def test_operation_parameter_overrides_path_parameter
+    create = @doc.operations.find { |op| op["operation"]["operationId"] == "createPet" }
+    traces = create["parameters"].select { |p| p["name"] == "trace" }
+    assert_equal 1, traces.length
+    assert_equal "overrides the path-level trace parameter", traces.first["description"]
+  end
+
+  def test_grouped_parameters
+    list = @doc.operations.find { |op| op["operation"]["operationId"] == "listPets" }
+    grouped = list["grouped_parameters"]
+    assert_equal %w[query path header cookie].sort, grouped.keys.sort
+    assert_equal ["limit"], grouped["query"].map { |p| p["name"] }
+    assert_equal ["trace"], grouped["header"].map { |p| p["name"] }
+    assert_equal [], grouped["path"]
+  end
+
+  def test_operations_by_tag
+    by_tag = @doc.operations_by_tag
+    assert_equal %w[pets store], by_tag.keys
+    assert_equal 3, by_tag["pets"].length
+  end
+
+  def test_operations_are_dereferenced
+    create = @doc.operations.find { |op| op["operation"]["operationId"] == "createPet" }
+    schema = create.dig("operation", "requestBody", "content", "application/json", "schema")
+    assert_equal "object", schema["type"]
+  end
+end
+
+class TestParameters < Minitest::Test
+  def test_group_warns_on_invalid_location
+    logger = CollectingLogger.new
+    grouped = JekyllOpenAPI::Parameters.group([{ "name" => "bad", "in" => "body" }], logger: logger)
+    assert_equal [], grouped["query"]
+    assert logger.messages.any? { |m| m.include?("body") }
+  end
+
+  def test_group_handles_nil
+    grouped = JekyllOpenAPI::Parameters.group(nil)
+    assert_equal %w[query path header cookie].sort, grouped.keys.sort
+    assert grouped.values.all?(&:empty?)
+  end
+end

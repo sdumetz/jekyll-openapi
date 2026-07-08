@@ -1,0 +1,111 @@
+require_relative "helper"
+
+##
+# Exercises the Filestore fixture, a WebDAV-flavored spec that mirrors the
+# shape of a real deployment (the eCorpus API). Where Petstore keeps the happy
+# path small, this fixture stresses the corners a production document needs to
+# survive: component-level `$ref` reuse of parameters/responses/headers,
+# `x-`-prefixed extension methods, namespaced XML, and `additionalProperties`
+# maps. If any of these regress, the gem would break on deployment.
+class TestFilestore < Minitest::Test
+  def setup
+    @logger = CollectingLogger.new
+    @doc = JekyllOpenAPI::Document.load_file(fixture_path("filestore.yml"), logger: @logger)
+  end
+
+  def operation(id)
+    @doc.operations.find { |op| op["operation"]["operationId"] == id }
+  end
+
+  def test_document_parses_without_warnings
+    refute_empty @doc.tags
+    refute_empty @doc.operations
+    assert_empty @logger.messages
+  end
+
+  def test_extension_methods_are_enumerated
+    webdav = @doc.operations.select { |op| op["raw_method"].start_with?("x-") }
+    assert_equal %w[copy mkcol move propfind], webdav.map { |op| op["method"] }.uniq.sort
+    propfind = operation("propfindDocuments")
+    assert_equal "propfind", propfind["method"]
+    assert_equal "x-propfind", propfind["raw_method"]
+  end
+
+  def test_every_tag_has_operations
+    @doc.operations_by_tag.each do |tag, ops|
+      refute_empty ops, "tag #{tag} has no operations"
+    end
+  end
+
+  def test_component_parameter_refs_are_resolved
+    # Both path parameters come from #/components/parameters and are inherited
+    # by the operation through the path item.
+    get_file = operation("getFile")
+    names = get_file["parameters"].map { |p| p["name"] }.sort
+    assert_equal %w[docId filePath], names
+    doc_id = get_file["parameters"].find { |p| p["name"] == "docId" }
+    assert doc_id["required"]
+    # docId's schema is itself a $ref to the Uid schema.
+    assert_equal '^\d+$', doc_id.dig("schema", "pattern")
+  end
+
+  def test_response_and_header_refs_are_resolved
+    list = operation("listDocuments")
+    ok = list.dig("operation", "responses", "200")
+    assert_equal "string", ok.dig("headers", "Etag", "schema", "type")
+    assert_equal "date-time", ok.dig("headers", "Last-Modified", "schema", "format")
+    # The 401 response is a $ref into components/responses.
+    error = list.dig("operation", "responses", "401")
+    assert error.dig("content", "application/json", "schema", "properties").key?("code")
+  end
+
+  def test_additional_properties_map_renders
+    patch = operation("patchDocument")
+    schema = patch.dig("operation", "requestBody", "content", "application/json", "schema")
+    rendered = JekyllOpenAPI::SchemaRenderer::TypeScript.render(schema, logger: @logger)
+    # permissions is a map of user id => AccessType enum.
+    assert_includes rendered, '[string]?: "none"|"read"|"write"|"admin"'
+    assert_empty @logger.messages
+  end
+
+  def test_namespaced_xml_renders
+    propfind = operation("propfindDocuments")
+    schema = propfind.dig("operation", "responses", "200", "content", "application/xml", "schema")
+    rendered = JekyllOpenAPI::SchemaRenderer::XML.render(schema, logger: @logger)
+    assert_includes rendered, '<D:multistatus xmlns:D="DAV:">'
+    assert_includes rendered, "<D:href>"
+    assert_empty @logger.messages
+  end
+
+  ##
+  # The whole point of the fixture: every schema reachable through the document
+  # renders to something non-empty, with no warnings, the way it would when the
+  # site is actually built.
+  def test_all_content_schemas_render
+    ts = JekyllOpenAPI::SchemaRenderer::TypeScript.new(logger: @logger)
+    xml = JekyllOpenAPI::SchemaRenderer::XML.new(logger: @logger)
+    count = 0
+    each_content_schema do |content_type, schema|
+      count += 1
+      renderer = content_type == "application/xml" ? xml : ts
+      refute_empty renderer.render(schema), "empty render for #{content_type}: #{schema.inspect}"
+    end
+    assert count > 0, "no schemas found in spec"
+    assert_empty @logger.messages
+  end
+
+  private
+
+  def each_content_schema
+    @doc.operations.each do |op|
+      contents = []
+      contents += (op.dig("operation", "requestBody", "content") || {}).to_a
+      (op["operation"]["responses"] || {}).each_value do |response|
+        contents += (response["content"] || {}).to_a
+      end
+      contents.each do |content_type, content|
+        yield content_type, content["schema"] if content&.dig("schema")
+      end
+    end
+  end
+end

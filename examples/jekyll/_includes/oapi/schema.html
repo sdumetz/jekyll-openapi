@@ -1,0 +1,13 @@
+{% comment %}
+  Renders a schema in the representation matching its content type.
+  Usage: {% include oapi/schema.html schema=someSchema type="application/json" %}
+{% endcomment %}
+{% unless include.schema %}
+  <pre><code>No schema provided</code></pre>
+{% else %}
+  {% if include.type == "application/xml" %}
+    {% highlight xml %}{{ include.schema | oapi_xml_schema }}{% endhighlight %}
+  {% else %}
+    {% highlight typescript %}{{ include.schema | oapi_schema }}{% endhighlight %}
+  {% endif %}
+{% endunless %}

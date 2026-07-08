@@ -1,0 +1,8 @@
+# A library gem resolves dependencies fresh in CI, so the lockfile is not
+# committed — see .github/workflows/test.yml.
+/Gemfile.lock
+
+# Bundler / build artifacts
+/.bundle/
+/pkg/
+*.gem

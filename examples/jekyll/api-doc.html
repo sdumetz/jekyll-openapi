@@ -1,0 +1,108 @@
+---
+title: API Reference
+---
+{% comment %}
+  Full API reference page built on jekyll-openapi filters.
+  The spec is expected in _data/openapi.yml; all HTML below is
+  plain structure for you to restyle.
+
+  Compared to hand-rolled traversal, oapi_operations already handles:
+  skipping non-operation path-item keys, x- extension methods,
+  tag filtering, and path/operation parameter merging.
+{% endcomment %}
+
+{% assign api = site.data.openapi %}
+
+<h1>{{ api.info.title }} HTTP API</h1>
+
+<nav class="tag-cloud">
+  <ul>
+    {% assign tags = api | oapi_tags %}
+    {% for tag in tags %}
+      <li>
+        <a href="#{{ tag.name | slugify }}">{{ tag.name }}</a>:
+        <div>{{ tag.description | markdownify }}</div>
+      </li>
+    {% endfor %}
+  </ul>
+</nav>
+
+<h2 id="introduction">Introduction</h2>
+{{ api.info.description | markdownify }}
+
+{% for tag in tags %}
+  <h2 id="{{ tag.name | slugify }}">{{ tag.name }}</h2>
+  {{ tag.description | markdownify }}
+
+  {% assign operations = api | oapi_operations: tag.name %}
+  {% for op in operations %}
+    <h3 id="{{ op.operation.operationId | slugify }}" class="operation-title">
+      <span class="method {{ op.method }}">{{ op.method }}</span>
+      {{ op.path }}
+    </h3>
+
+    <div class="operation-description">
+      {{ op.operation.description | markdownify }}
+    </div>
+
+    {% unless op.grouped_parameters["path"] == empty %}
+      <h4>Path parameters</h4>
+      <table class="path-params">
+        {% for param in op.grouped_parameters["path"] %}
+          <tr>
+            <td><code>:{{ param.name }}</code></td>
+            <td>{{ param.description | markdownify }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% endunless %}
+
+    {% unless op.grouped_parameters["query"] == empty %}
+      <h4>Query parameters</h4>
+      <table class="query-params">
+        {% for param in op.grouped_parameters["query"] %}
+          <tr>
+            <td>
+              <code>{{ param.name }}</code>
+              {% if param.required %}<span class="required">required</span>{% endif %}
+            </td>
+            <td>
+              {{ param.description | markdownify }}
+              {% if param.schema %}
+                {% include oapi/schema.html schema=param.schema %}
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% endunless %}
+
+    {% if op.operation.requestBody %}
+      <h4>Request Body</h4>
+      {% if op.operation.requestBody.required %}<span class="required">required</span>{% endif %}
+      {{ op.operation.requestBody.description | markdownify }}
+      {% for content in op.operation.requestBody.content %}
+        {% assign content_type = content[0] %}
+        {% assign content_schema = content[1].schema %}
+        <h5>{{ content_type }}</h5>
+        {% include oapi/schema.html schema=content_schema type=content_type %}
+      {% endfor %}
+    {% endif %}
+
+    {% if op.operation.responses %}
+      <h4>Responses</h4>
+      {% for response in op.operation.responses %}
+        <div class="response">
+          <code class="response-code">{{ response[0] }}</code>
+          {{ response[1].description | markdownify }}
+          {% for content in response[1].content %}
+            {% assign content_type = content[0] %}
+            {% assign content_schema = content[1].schema %}
+            <h5>{{ content_type }}</h5>
+            {% include oapi/schema.html schema=content_schema type=content_type %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+{% endfor %}

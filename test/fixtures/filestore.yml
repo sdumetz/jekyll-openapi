@@ -1,0 +1,334 @@
+openapi: "3.1.0"
+info:
+  title: Filestore
+  version: "2.1.0"
+  summary: WebDAV-flavored document storage API
+  description: |
+    A deliberately awkward sample used to exercise the parts of the OpenAPI
+    surface that the Petstore fixture leaves untouched:
+
+    * `x-`-prefixed WebDAV extension methods (`PROPFIND`, `MKCOL`, `COPY`, `MOVE`)
+    * component-level reuse of parameters, responses and headers via `$ref`
+    * XML schemas carrying namespaces and prefixes
+    * `additionalProperties` maps, mixed with declared properties
+
+    It mirrors the shape of a real deployment so the renderers get stressed the
+    same way they would in production.
+  contact:
+    name: Filestore Support
+    url: https://example.com/support
+    email: support@example.com
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+servers:
+  - url: https://files.example.com
+tags:
+  - name: documents
+    description: |
+      Where the data lives.
+
+      The `/documents/*` routes lean on the liberal WebDAV reading of `GET`
+      over a collection to return JSON instead of a `PROPFIND` multistatus.
+  - name: admin
+    description: Administrative and reporting routes
+paths:
+  /documents:
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      description: |
+        List documents with optional search parameters.
+        Behaves like `PROPFIND` but returns JSON.
+      parameters:
+        - name: id
+          in: query
+          style: form
+          explode: true
+          description: Restrict the result to these document ids.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Uid"
+        - name: access
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/AccessType"
+        - name: limit
+          in: query
+          description: Hard-capped at 100.
+          schema: { type: integer, format: int32, minimum: 1, maximum: 100 }
+        - name: orderBy
+          in: query
+          schema:
+            type: string
+            enum: [name, ctime, mtime]
+        - name: archived
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: A list of documents matching the query.
+          headers:
+            Etag: { $ref: "#/components/headers/Etag" }
+            Last-Modified: { $ref: "#/components/headers/LastModified" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Document"
+            application/zip:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [documents]
+      operationId: importDocuments
+      description: Import a zip archive of documents.
+      requestBody:
+        required: true
+        content:
+          application/zip:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Created
+    x-propfind:
+      tags: [documents]
+      operationId: propfindDocuments
+      description: List readable content, honoring the `Depth` header.
+      responses:
+        "200":
+          description: A multistatus response
+          content:
+            application/xml:
+              schema: { $ref: "#/components/schemas/Multistatus" }
+  /documents/{docId}:
+    parameters:
+      - $ref: "#/components/parameters/docId"
+    get:
+      tags: [documents]
+      operationId: getDocument
+      description: Fetch a document's metadata.
+      responses:
+        "200":
+          description: The requested document.
+          headers:
+            Etag: { $ref: "#/components/headers/Etag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "404":
+          description: Not found or not readable.
+    x-mkcol:
+      tags: [documents]
+      operationId: makeDocument
+      description: Create a new empty document.
+      responses:
+        "201":
+          description: Created
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      description: Archive a document.
+      responses:
+        "204":
+          description: Success
+    patch:
+      tags: [documents]
+      operationId: patchDocument
+      description: |
+        Edit a document's metadata with a partial object.
+        Permissions are additive; set an entry to `null` to reset it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                archived: { type: boolean }
+                default_access: { $ref: "#/components/schemas/AccessType" }
+                permissions:
+                  type: object
+                  description: user id => access level
+                  additionalProperties:
+                    $ref: "#/components/schemas/AccessType"
+  /documents/{docId}/{filePath:.*}:
+    parameters:
+      - $ref: "#/components/parameters/docId"
+      - $ref: "#/components/parameters/filePath"
+    get:
+      tags: [documents]
+      operationId: getFile
+      description: Fetch a file inside a document.
+      responses:
+        "200":
+          description: The file content.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+    put:
+      tags: [documents]
+      operationId: putFile
+      description: Overwrite a file with new content.
+      requestBody:
+        content:
+          "*/*":
+            schema: { type: string, format: binary }
+      responses:
+        "204":
+          description: Written
+    x-copy:
+      tags: [documents]
+      operationId: copyFile
+      description: Copy a file to another location in the same document.
+    x-move:
+      tags: [documents]
+      operationId: moveFile
+      description: Move a file to another location in the same document.
+    delete:
+      tags: [documents]
+      operationId: deleteFile
+      description: Archive a file.
+  /admin/stats:
+    get:
+      tags: [admin]
+      operationId: getStats
+      description: Server usage statistics.
+      responses:
+        "200":
+          description: Server statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files, load]
+                properties:
+                  files: { type: integer, format: int64 }
+                  size: { type: integer, format: int64 }
+                  load:
+                    type: array
+                    items: { type: number }
+components:
+  parameters:
+    docId:
+      name: docId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Uid" }
+      description: Unique id of a document.
+      example: "42"
+    filePath:
+      name: filePath
+      in: path
+      required: true
+      schema: { type: string }
+      description: |
+        Path to a file inside a document.
+        May contain slashes, though the spec forbids them in test queries.
+      examples:
+        nested:
+          summary: a file in a nested folder
+          value: models/foo.glb
+        thumbnail:
+          summary: a thumbnail
+          value: thumb.jpg
+  headers:
+    Etag:
+      description: Opaque cache validator.
+      schema: { type: string }
+    LastModified:
+      description: A date's UTC representation.
+      schema: { type: string, format: date-time }
+  responses:
+    Error:
+      description: Generic error whose body depends on the `Accept` header.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                description: HTTP status code
+                type: integer
+                format: int32
+                minimum: 100
+                maximum: 599
+              message: { type: string }
+        text/plain:
+          schema: { type: string, example: "Bad Request" }
+  schemas:
+    Uid:
+      type: string
+      pattern: '^\d+$'
+      description: |
+        String representation of a unique id.
+        Stringified to avoid rounding of large integers in JavaScript.
+    AccessType:
+      type: string
+      enum: [none, read, write, admin]
+    Document:
+      type: object
+      required: [id, ctime, mtime, access]
+      xml:
+        name: document
+      properties:
+        id:
+          $ref: "#/components/schemas/Uid"
+        ctime: { type: string, format: date-time }
+        mtime: { type: string, format: date-time }
+        name:
+          type: [string, "null"]
+        access: { $ref: "#/components/schemas/AccessType" }
+        tags:
+          type: array
+          items: { type: string }
+    Multistatus:
+      description: |
+        XML document returned for a PROPFIND request, per rfc4918.
+      type: object
+      xml:
+        name: multistatus
+        namespace: "DAV:"
+        prefix: D
+      required: [response]
+      properties:
+        response:
+          type: array
+          xml: { prefix: D, wrapped: true }
+          items: { $ref: "#/components/schemas/DavResponse" }
+    DavResponse:
+      type: object
+      required: [href]
+      xml:
+        name: response
+        prefix: D
+      properties:
+        href:
+          type: string
+          xml: { prefix: D }
+          example: https://files.example.com/foo
+        status:
+          type: string
+          xml: { prefix: D }
+          example: HTTP/1.1 200 OK
+        prop:
+          type: object
+          xml: { prefix: D }
+          properties:
+            getlastmodified: { type: string, format: date-time, xml: { prefix: D } }
+            resourcetype:
+              type: object
+              xml: { prefix: D }

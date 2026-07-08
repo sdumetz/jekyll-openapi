@@ -1,0 +1,52 @@
+require_relative "helper"
+
+begin
+  require "liquid"
+rescue LoadError
+  warn "liquid gem not available, skipping Jekyll plugin adapter tests"
+end
+
+if defined?(Liquid)
+  # Minimal stand-in for the parts of Jekyll the adapter touches
+  module Jekyll
+    class << self
+      attr_accessor :logged
+
+      def logger
+        @logger ||= Object.new.tap do |l|
+          def l.warn(topic, message) = Jekyll.logged = [topic, message]
+        end
+      end
+    end
+  end
+
+  require_relative "../lib/jekyll-openapi"
+
+  # captured before any test teardown can reset the global logger
+  LOGGER_AFTER_REQUIRE = JekyllOpenAPI.logger
+
+  class TestJekyllPlugin < Minitest::Test
+    def teardown
+      JekyllOpenAPI.logger = nil
+    end
+
+    def test_registers_filters_with_liquid
+      JekyllOpenAPI::JekyllPlugin.register
+      schema = { "type" => "string", "enum" => %w[a b] }
+      output = Liquid::Template.parse("{{ schema | oapi_schema }}").render("schema" => schema)
+      assert_equal '"a"|"b"', output
+    end
+
+    def test_entry_point_installed_logger_adapter
+      # lib/jekyll-openapi.rb was required with ::Jekyll defined, so the
+      # adapter must have replaced the default stderr logger
+      assert_instance_of JekyllOpenAPI::JekyllPlugin::LoggerAdapter, LOGGER_AFTER_REQUIRE
+    end
+
+    def test_warnings_route_to_jekyll_logger
+      JekyllOpenAPI::JekyllPlugin.register
+      JekyllOpenAPI.logger.warn("something odd")
+      assert_equal ["OpenAPI:", "something odd"], Jekyll.logged
+    end
+  end
+end
