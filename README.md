@@ -135,7 +135,9 @@ The text schema filters turn a JSON-Schema into readable text, e.g.
 `oapi_html_schema` instead emits semantic, class-annotated HTML (`<dl>`/`<ul>`,
 never tables) in which a `$ref` to a named component schema renders as a link to
 `#schema-<name>` rather than being inlined — so operation bodies stay compact,
-reused types are cross-linked, and recursive schemas terminate. Pair it with
+reused types are cross-linked, and recursive schemas terminate. Descriptions are
+rendered as markdown when run inside Jekyll (it reuses the site's configured
+converter) and as escaped plain text otherwise. Pair it with
 `oapi_schemas` + `oapi_schema_anchor` to emit a matching "Models" section; see
 [examples/jekyll/_includes/oapi/models.html](examples/jekyll/_includes/oapi/models.html)
 and [schema.html](examples/jekyll/_includes/oapi/schema.html) (which picks a

@@ -16,8 +16,12 @@ module JekyllOpenAPI
     #
     # Markup is semantic and class-annotated (`<dl>`/`<ul>`/`<div>`, never
     # tables); all styling is left to the consumer. Every class is `oapi-`
-    # prefixed. Emitted text is HTML-escaped; property descriptions are rendered
-    # as plain text (markdown formatting of descriptions is a later enhancement).
+    # prefixed. Emitted text is HTML-escaped.
+    #
+    # Descriptions are plain-escaped by default. Pass a `markdown:` callable
+    # (`text -> html`) to render them as markdown instead — the core library has
+    # no markdown engine of its own, so the caller supplies one (the Jekyll
+    # filter wires in the site's converter; see Filters#oapi_html_schema).
     class HTML
       # Fragment prefix for a named schema, e.g. "schema-Pet". A Models section
       # anchors each definition with the matching id (see oapi_schema_anchor).
@@ -27,12 +31,15 @@ module JekyllOpenAPI
         "#{ANCHOR_PREFIX}#{name}"
       end
 
-      def initialize(logger: JekyllOpenAPI.logger)
+      # @param markdown [#call, nil] a `text -> html` converter for descriptions;
+      #   when nil, descriptions are HTML-escaped plain text
+      def initialize(logger: JekyllOpenAPI.logger, markdown: nil)
         @logger = logger
+        @markdown = markdown
       end
 
-      def self.render(schema, logger: JekyllOpenAPI.logger)
-        new(logger: logger).render(schema)
+      def self.render(schema, logger: JekyllOpenAPI.logger, markdown: nil)
+        new(logger: logger, markdown: markdown).render(schema)
       end
 
       # @param input [Hash, Reference, Schema] a JSON-Schema
@@ -154,7 +161,9 @@ module JekyllOpenAPI
 
       def annotate(html, description)
         return html if description.nil? || description.empty?
-        "#{html}<div class=\"oapi-desc\">#{escape(description)}</div>"
+        # A markdown converter returns trusted HTML; without one, escape the text.
+        body = @markdown ? @markdown.call(description) : escape(description)
+        "#{html}<div class=\"oapi-desc\">#{body}</div>"
       end
 
       def required_marker

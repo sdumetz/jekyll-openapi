@@ -50,6 +50,24 @@ if defined?(Liquid)
       assert_equal "schema-Pet", anchor
     end
 
+    # Confirms the real Jekyll path: our filter picks up a `markdownify` filter
+    # registered on the same Liquid environment (as Jekyll's is).
+    module FakeMarkdownFilter
+      def markdownify(input) = "<p>md:#{input}</p>"
+    end
+
+    def test_html_schema_renders_markdown_descriptions_via_sibling_filter
+      JekyllOpenAPI::JekyllPlugin.register
+      if defined?(::Liquid::Environment)
+        ::Liquid::Environment.default.register_filter(FakeMarkdownFilter)
+      else
+        ::Liquid::Template.register_filter(FakeMarkdownFilter)
+      end
+      schema = { "type" => "string", "description" => "hello *world*" }
+      out = Liquid::Template.parse("{{ schema | oapi_html_schema }}").render("schema" => schema)
+      assert_includes out, '<div class="oapi-desc"><p>md:hello *world*</p></div>'
+    end
+
     def test_references_are_transparent_to_liquid_templates
       JekyllOpenAPI::JekyllPlugin.register
       doc = {

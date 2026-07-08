@@ -124,7 +124,44 @@ class TestHTMLRenderer < Minitest::Test
     assert_empty @logger.messages
   end
 
+  def test_description_uses_injected_markdown_converter
+    renderer = JekyllOpenAPI::SchemaRenderer::HTML.new(
+      logger: @logger, markdown: ->(text) { "<p>#{text}</p>" }
+    )
+    html = renderer.render({ "type" => "string", "description" => "see *docs*" })
+    # markdown output is trusted HTML and is not re-escaped
+    assert_includes html, '<div class="oapi-desc"><p>see *docs*</p></div>'
+  end
+
+  def test_description_is_escaped_without_a_converter
+    html = @renderer.render({ "type" => "string", "description" => "a <b> & c" })
+    assert_includes html, '<div class="oapi-desc">a &lt;b&gt; &amp; c</div>'
+  end
+
   def test_anchor_helper
     assert_equal "schema-Pet", JekyllOpenAPI::SchemaRenderer::HTML.anchor("Pet")
+  end
+end
+
+# The filter picks up whatever `markdownify` is mounted beside it (Jekyll
+# provides one). Exercised here without Liquid by including the module directly.
+class TestHTMLSchemaFilterMarkdown < Minitest::Test
+  class WithMarkdown
+    include JekyllOpenAPI::Filters
+    def markdownify(text) = "<p>MD:#{text}</p>"
+  end
+
+  class WithoutMarkdown
+    include JekyllOpenAPI::Filters
+  end
+
+  def test_filter_renders_markdown_when_a_converter_is_present
+    out = WithMarkdown.new.oapi_html_schema({ "type" => "string", "description" => "hello *world*" })
+    assert_includes out, '<div class="oapi-desc"><p>MD:hello *world*</p></div>'
+  end
+
+  def test_filter_falls_back_to_escaped_text_without_a_converter
+    out = WithoutMarkdown.new.oapi_html_schema({ "type" => "string", "description" => "a <b>" })
+    assert_includes out, '<div class="oapi-desc">a &lt;b&gt;</div>'
   end
 end

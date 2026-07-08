@@ -62,9 +62,11 @@ module JekyllOpenAPI
     end
 
     # Render a JSON-Schema as semantic HTML, linking named component schemas to
-    # their #schema-<name> anchor instead of inlining them
+    # their #schema-<name> anchor instead of inlining them. Descriptions are
+    # rendered as markdown when a converter is available (inside Jekyll), else as
+    # escaped plain text.
     def oapi_html_schema(input)
-      SchemaRenderer::HTML.render(input)
+      SchemaRenderer::HTML.render(input, markdown: markdown_formatter)
     end
 
     # Anchor id for a named schema, e.g. "Pet" => "schema-Pet". Use it for the
@@ -74,6 +76,15 @@ module JekyllOpenAPI
     end
 
     private
+
+    # A `text -> html` markdown converter, or nil when none is reachable. Reuses
+    # whatever `markdownify` filter is mounted alongside us (Jekyll registers
+    # one, and it resolves the site's configured converter via the Liquid
+    # context); outside Jekyll there is none, so descriptions stay plain text.
+    def markdown_formatter
+      return nil unless respond_to?(:markdownify)
+      ->(text) { markdownify(text) }
+    end
 
     # Memoize per input so several filter calls on the same document
     # (tags, then operations per tag) only dereference it once. Keyed by object
