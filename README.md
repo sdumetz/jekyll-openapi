@@ -107,20 +107,26 @@ schemas — start from the complete examples and restyle them:
 Registered automatically in Jekyll. (In a plain Liquid setup you register them
 yourself — see [examples/ruby/README.md](examples/ruby/README.md#liquid-filters-outside-jekyll).)
 
-| filter                  | input → output |
-|-------------------------|----------------|
-| `oapi_dereference`      | document → document with local `$ref`s made navigable (lazy, name-preserving) |
-| `oapi_tags`             | document → tag list |
-| `oapi_operations`       | document (+ optional tag argument) → operation list |
-| `oapi_parameters`       | parameter list → grouped by location |
-| `oapi_merge_parameters` | path params, operation params → merged list |
-| `oapi_schemas`          | document → named component-schema map (for a Models section) |
-| `oapi_security_schemes` | document → named security-scheme map |
-| `oapi_servers`          | document → server list |
-| `oapi_schema`           | JSON-Schema → TypeScript-like string |
-| `oapi_xml_schema`       | JSON-Schema → simplified XML string |
-| `oapi_html_schema`      | JSON-Schema → semantic HTML; named component refs become links |
-| `oapi_schema_anchor`    | schema name → `schema-<name>` anchor id |
+| filter                   | input → output |
+|--------------------------|----------------|
+| `oapi_dereference`       | document → document with local `$ref`s made navigable (lazy, name-preserving). Optional — every filter below dereferences internally; call it only if you also hand-walk the raw hash. Idempotent. |
+| `oapi_tags`              | document → tag list |
+| `oapi_operations`        | document (+ optional tag argument) → operation list |
+| `oapi_parameters`        | parameter list → grouped by location |
+| `oapi_merge_parameters`  | path params, operation params → merged list |
+| `oapi_examples`          | parameter or media-type object → normalized `{name, value, summary, description}` list, unifying `examples`/`example`/schema-level examples |
+| `oapi_headers`           | response object → normalized `{name, description, required, deprecated, schema}` list (`$ref`'d headers resolved) |
+| `oapi_schemas`           | document → named component-schema map (for a Models section) |
+| `oapi_security_schemes`  | document → named security-scheme map |
+| `oapi_servers`           | document → server list |
+| `oapi_schema`            | JSON-Schema → TypeScript-like string |
+| `oapi_xml_schema`        | JSON-Schema → simplified XML string |
+| `oapi_html_schema`       | JSON-Schema → semantic HTML; named component refs become links. Works on dereferenced *or* raw `{"$ref": …}` schemas (link mode needs only the pointer). |
+| `oapi_schema_anchor`     | schema name → `schema-<name>` anchor id |
+| `oapi_operation_anchor`  | operation entry (or operationId) → fragment id; falls back to method+path when operationId is absent |
+| `oapi_tag_anchor`        | tag object (or name) → fragment id |
+| `oapi_representation`    | media-type string → `"xml"`/`"json"`/`"text"`/`"binary"` (robust to `text/xml`, `*+xml`, `; charset=…`) |
+| `oapi_is_xml`            | media-type string → boolean (XML-family) |
 
 The text schema filters turn a JSON-Schema into readable text, e.g.
 `{{ content.schema | oapi_schema }}` produces:

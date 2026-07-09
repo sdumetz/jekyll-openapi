@@ -5,10 +5,18 @@ require_relative "helper"
 # (i.e. when developing inside the eCorpus_doc repository). Skipped otherwise
 # so the gem's test suite stays standalone.
 class TestECorpusIntegration < Minitest::Test
-  SPEC_PATH = File.expand_path("../../_data/openapi.yml", __dir__)
+  # Locate the real eCorpus spec across the layouts it is developed in:
+  # an explicit override, the gem vendored *inside* eCorpus_doc, or the common
+  # sibling checkout (…/jekyll-openapi next to …/eCorpus_doc). Without this the
+  # suite silently skipped in the sibling layout — the very setup it guards.
+  SPEC_PATH = [
+    ENV["ECORPUS_SPEC"],
+    File.expand_path("../../_data/openapi.yml", __dir__),
+    File.expand_path("../../eCorpus_doc/_data/openapi.yml", __dir__),
+  ].compact.find { |path| File.exist?(path) }
 
   def setup
-    skip "eCorpus spec not available" unless File.exist?(SPEC_PATH)
+    skip "eCorpus spec not found (set ECORPUS_SPEC to its openapi.yml)" unless SPEC_PATH
     @logger = CollectingLogger.new
     @doc = JekyllOpenAPI::Document.load_file(SPEC_PATH, logger: @logger)
   end

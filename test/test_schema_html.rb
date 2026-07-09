@@ -21,6 +21,20 @@ class TestHTMLRenderer < Minitest::Test
     assert_empty @logger.messages
   end
 
+  def test_raw_undereferenced_ref_still_links
+    # A plain {"$ref" => ...} hash that never went through the Dereferencer:
+    # link mode only needs the pointer, so it must render the same link.
+    html = @renderer.render({ "$ref" => "#/components/schemas/Pet" })
+    assert_equal '<a class="oapi-ref" href="#schema-Pet">Pet</a>', html
+    assert_empty @logger.messages
+  end
+
+  def test_raw_ref_use_site_description_annotates_the_link
+    html = @renderer.render({ "$ref" => "#/components/schemas/User", "description" => "the owner" })
+    assert_includes html, 'href="#schema-User"'
+    assert_includes html, '<div class="oapi-desc">the owner</div>'
+  end
+
   def test_external_reference_is_shown_as_code_not_a_link
     doc = link({ "root" => { "field" => { "$ref" => "other.yml#/Pet" } } })
     html = @renderer.render(doc.dig("root", "field"))

@@ -25,6 +25,13 @@ module JekyllOpenAPI
       Parameters.merge(path_params, operation_params)
     end
 
+    # Normalized example list for a parameter or media-type object, unifying
+    # `examples` (named Example Objects), `example` (single value) and the
+    # schema-level equivalents. Each entry is {name, value, summary, description}.
+    def oapi_examples(input)
+      Examples.normalize(input)
+    end
+
     # Flat operation list from a full document, optionally filtered by tag.
     # See Document#operations for the shape of each entry.
     def oapi_operations(input, tag = nil)
@@ -73,6 +80,34 @@ module JekyllOpenAPI
     # matching `id` on a Models section so the renderer's links resolve.
     def oapi_schema_anchor(name)
       SchemaRenderer::HTML.anchor(name)
+    end
+
+    # Stable fragment id for an operation (entry from `oapi_operations`, or a
+    # bare operationId). Falls back to method+path when operationId is absent.
+    def oapi_operation_anchor(op)
+      Anchors.operation(op)
+    end
+
+    # Stable fragment id for a tag (tag object from `oapi_tags`, or a bare name).
+    def oapi_tag_anchor(tag)
+      Anchors.tag(tag)
+    end
+
+    # Classify a media-type string: "xml" | "json" | "text" | "binary".
+    # Robust to `text/xml`, `application/*+xml`, and `; charset=…` suffixes.
+    def oapi_representation(content_type)
+      ContentType.representation(content_type)
+    end
+
+    # True for XML-family media types (application/xml, text/xml, *+xml).
+    def oapi_is_xml(content_type)
+      ContentType.xml?(content_type)
+    end
+
+    # Normalized header list for a response object: each entry is
+    # {name, description, required, deprecated, schema}. `$ref`'d headers resolve.
+    def oapi_headers(response)
+      Headers.list(response)
     end
 
     private

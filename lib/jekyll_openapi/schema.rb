@@ -1,4 +1,5 @@
 require_relative "reference"
+require_relative "json_pointer"
 
 module JekyllOpenAPI
   ##
@@ -39,17 +40,34 @@ module JekyllOpenAPI
       @node.is_a?(Hash) || @node.is_a?(Reference)
     end
 
+    # A $ref node — either a linked {Reference} (produced by the Dereferencer)
+    # or a raw, un-dereferenced `{"$ref" => "..."}` hash. Link-mode rendering
+    # only needs the pointer string, so it works on either form (see #ref/#name);
+    # *following* a ref to inline its target still requires a linked Reference
+    # (a raw ref carries no root to resolve against — see #follow).
     def reference?
-      @node.is_a?(Reference)
+      @node.is_a?(Reference) || raw_reference?
     end
 
-    # Component name of the referenced schema, or nil when not a (local) ref.
-    def name
-      reference? ? @node.name : nil
+    # A plain `{"$ref" => "..."}` hash that never went through the Dereferencer.
+    def raw_reference?
+      @node.is_a?(Hash) && @node["$ref"].is_a?(String)
     end
 
+    # The raw pointer string, e.g. "#/components/schemas/Pet"; nil when not a ref.
     def ref
-      reference? ? @node.ref : nil
+      return @node.ref if @node.is_a?(Reference)
+      return @node["$ref"] if raw_reference?
+      nil
+    end
+
+    # Component name of a local ref, e.g. "Pet" for "#/components/schemas/Pet";
+    # nil for external refs or non-refs. Derived from the pointer alone, so it
+    # needs no dereferencing.
+    def name
+      pointer = ref
+      return nil unless pointer.is_a?(String) && pointer.start_with?("#")
+      JSONPointer.unescape(pointer.delete_prefix("#").split("/").last)
     end
 
     # A local $ref to a named component — the kind an HTML renderer links to
@@ -61,18 +79,22 @@ module JekyllOpenAPI
     # The use-site description sitting beside a $ref (a 3.1 sibling override),
     # if any. Lets a renderer annotate a link without expanding its target.
     def override_description
-      reference? ? @node.overrides["description"] : nil
+      return @node.overrides["description"] if @node.is_a?(Reference)
+      return @node["description"] if raw_reference?
+      nil
     end
 
     # Follow a `$ref` one hop.
     # @return [Schema] the target when resolvable,
     #   CYCLE when the ref is already on the current path,
-    #   nil when external or unresolvable (a warning is emitted by Reference).
+    #   nil when external, unresolvable, or a raw (never-dereferenced) ref that
+    #   carries no root to resolve against (a warning is emitted by Reference).
     def follow
       return self unless reference?
-      return CYCLE if @seen.include?(@node.ref)
-      target = @node.resolve
-      target.nil? ? nil : Schema.new(target, @seen + [@node.ref])
+      pointer = ref
+      return CYCLE if @seen.include?(pointer)
+      target = @node.is_a?(Reference) ? @node.resolve : nil
+      target.nil? ? nil : Schema.new(target, @seen + [pointer])
     end
 
     # Raw read, delegating through a Reference transparently.
