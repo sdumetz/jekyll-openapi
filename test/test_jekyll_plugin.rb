@@ -1,12 +1,18 @@
 require_relative "helper"
 
-begin
-  require "liquid"
-rescue LoadError
-  warn "liquid gem not available, skipping Jekyll plugin adapter tests"
-end
+# Track the require result rather than `defined?(Liquid)`: a failed load can
+# leave the Liquid constant partially defined, which would wrongly enter the
+# block below and crash instead of skipping.
+liquid_available =
+  begin
+    require "liquid"
+    true
+  rescue LoadError
+    warn "liquid gem not available, skipping Jekyll plugin adapter tests"
+    false
+  end
 
-if defined?(Liquid)
+if liquid_available
   # Minimal stand-in for the parts of Jekyll the adapter touches
   module Jekyll
     class << self

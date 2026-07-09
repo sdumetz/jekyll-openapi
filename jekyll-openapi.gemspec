@@ -25,6 +25,8 @@ Gem::Specification.new do |spec|
 
   # Intentionally no runtime dependency: Filters is a plain module that
   # registers against the host's own liquid/jekyll installation.
+  # base64 is required by Liquid but dropped from Ruby 3.4's default gems.
+  spec.add_development_dependency "base64"
   spec.add_development_dependency "liquid", ">= 4.0"
   spec.add_development_dependency "minitest", "~> 5.0"
   spec.add_development_dependency "rake", "~> 13.0"
