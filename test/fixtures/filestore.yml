@@ -11,6 +11,7 @@ info:
       `MOVE`) and as legacy `x-`-prefixed extension methods (`PROPFIND`,
       `MKCOL`)
     * OpenAPI 3.2 Tag Object fields (`summary`)
+    * an OpenAPI 3.2 `in: querystring` parameter (`content`-based)
     * component-level reuse of parameters, responses and headers via `$ref`
     * XML schemas carrying namespaces and prefixes
     * `additionalProperties` maps, mixed with declared properties
@@ -214,6 +215,17 @@ paths:
       tags: [admin]
       operationId: getStats
       description: Server usage statistics.
+      parameters:
+        - name: window
+          in: querystring
+          description: Reporting window, the whole query string as one object.
+          content:
+            application/x-www-form-urlencoded:
+              schema:
+                type: object
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
       responses:
         "200":
           description: Server statistics

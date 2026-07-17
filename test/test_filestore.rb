@@ -45,6 +45,17 @@ class TestFilestore < Minitest::Test
     assert_equal "move", operation("moveFile")["method"]
   end
 
+  def test_querystring_parameter_is_grouped
+    # OpenAPI 3.2 `in: querystring`: the whole query string as one
+    # content-based parameter, surfaced under its own location group.
+    stats = operation("getStats")
+    querystring = stats["grouped_parameters"]["querystring"]
+    assert_equal ["window"], querystring.map { |p| p["name"] }
+    schema = querystring.first.dig("content", "application/x-www-form-urlencoded", "schema")
+    assert_equal %w[from to], schema["properties"].keys.sort
+    assert_empty @logger.messages
+  end
+
   def test_tag_summary_passes_through
     # OpenAPI 3.2 Tag Object `summary` is plain data on the tag hash; tags
     # must pass through untouched so templates can read it.

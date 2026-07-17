@@ -49,7 +49,7 @@ Ruby as well as in Liquid:
 | `"raw_method"`         | the literal key (`"x-mkcol"`)                        |
 | `"operation"`          | the Operation object, dereferenced                   |
 | `"parameters"`         | path-level + operation-level parameters, merged (operation wins on same name/location) |
-| `"grouped_parameters"` | same, grouped: `{"query" => [...], "path" => [...], "header" => [...], "cookie" => [...]}` |
+| `"grouped_parameters"` | same, grouped: `{"query" => [...], "querystring" => [...], "path" => [...], "header" => [...], "cookie" => [...]}` |
 
 ## Schema renderers
 

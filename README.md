@@ -90,7 +90,7 @@ Each `op` in the loop is a plain Hash you can traverse further:
 | `"raw_method"`         | the literal key (`"x-mkcol"`, `"MKCOL"`)             |
 | `"operation"`          | the Operation object, dereferenced                   |
 | `"parameters"`         | path-level + operation-level parameters, merged (operation wins on same name/location) |
-| `"grouped_parameters"` | same, grouped: `{"query" => [...], "path" => [...], "header" => [...], "cookie" => [...]}` |
+| `"grouped_parameters"` | same, grouped: `{"query" => [...], "querystring" => [...], "path" => [...], "header" => [...], "cookie" => [...]}` |
 
 ### Going further
 
@@ -178,6 +178,12 @@ Supported:
 - [x] The `query` HTTP method — recognized as a first-class path-item key.
 - [x] Tag `summary` — passes through `oapi_tags` (tested); use it as a short
   display name where `description` is prose.
+- [x] `in: querystring` parameters — grouped under their own `"querystring"`
+  key by `oapi_parameters` / `grouped_parameters` (the parameter is
+  `content`-based: render its media-type schema, not a name/value pair). An
+  operation-level querystring parameter overrides a path-level one regardless
+  of name, and mixing it with `in: query` parameters warns (the spec forbids
+  it) but keeps both.
 
 Passthrough (data reaches templates, no helper logic):
 
@@ -190,8 +196,6 @@ Passthrough (data reaches templates, no helper logic):
 
 Not supported (TODO):
 
-- [ ] `in: querystring` parameters — `oapi_parameters` groups by the four 3.1
-  locations and warns-and-drops anything else, including `querystring`.
 - [ ] Streaming / sequential media types — `itemSchema`, `itemEncoding` and
   `prefixEncoding` are ignored by the schema renderers and `oapi_examples`.
 - [ ] Example Object `dataValue` / `serializedValue` — `oapi_examples` only
@@ -227,5 +231,3 @@ OpenAPI 3.1 document, and `test/fixtures/filestore.yml`, a WebDAV-flavored
 OpenAPI 3.2 one); when the gem
 sources live inside the eCorpus_doc repository, an extra integration suite runs
 the whole pipeline over the real eCorpus API definition.
-</content>
-</invoke>

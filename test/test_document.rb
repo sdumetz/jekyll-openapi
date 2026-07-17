@@ -54,7 +54,7 @@ class TestDocument < Minitest::Test
   def test_grouped_parameters
     list = @doc.operations.find { |op| op["operation"]["operationId"] == "listPets" }
     grouped = list["grouped_parameters"]
-    assert_equal %w[query path header cookie].sort, grouped.keys.sort
+    assert_equal %w[query querystring path header cookie].sort, grouped.keys.sort
     assert_equal ["limit"], grouped["query"].map { |p| p["name"] }
     assert_equal ["trace"], grouped["header"].map { |p| p["name"] }
     assert_equal [], grouped["path"]
@@ -121,7 +121,41 @@ class TestParameters < Minitest::Test
 
   def test_group_handles_nil
     grouped = JekyllOpenAPI::Parameters.group(nil)
-    assert_equal %w[query path header cookie].sort, grouped.keys.sort
+    assert_equal %w[query querystring path header cookie].sort, grouped.keys.sort
     assert grouped.values.all?(&:empty?)
+  end
+
+  def test_group_accepts_querystring_location
+    # OpenAPI 3.2: `in: querystring` is a real location, not a mistake to drop.
+    logger = CollectingLogger.new
+    grouped = JekyllOpenAPI::Parameters.group(
+      [{ "name" => "filter", "in" => "querystring" }], logger: logger
+    )
+    assert_equal ["filter"], grouped["querystring"].map { |p| p["name"] }
+    assert_empty logger.messages
+  end
+
+  def test_group_warns_when_querystring_mixed_with_query
+    # The 3.2 spec forbids combining them; warn but keep both so the docs
+    # still show everything the author wrote.
+    logger = CollectingLogger.new
+    grouped = JekyllOpenAPI::Parameters.group([
+      { "name" => "limit", "in" => "query" },
+      { "name" => "filter", "in" => "querystring" },
+    ], logger: logger)
+    assert_equal ["limit"], grouped["query"].map { |p| p["name"] }
+    assert_equal ["filter"], grouped["querystring"].map { |p| p["name"] }
+    assert logger.messages.any? { |m| m.include?("querystring") }
+  end
+
+  def test_merge_querystring_overrides_on_location_alone
+    # A querystring parameter's name is not used in serialization and only one
+    # may describe the query string, so an operation-level one replaces a
+    # path-level one even under a different name.
+    merged = JekyllOpenAPI::Parameters.merge(
+      [{ "name" => "window", "in" => "querystring" }],
+      [{ "name" => "filter", "in" => "querystring" }]
+    )
+    assert_equal [%w[filter querystring]], merged.map { |p| [p["name"], p["in"]] }
   end
 end
