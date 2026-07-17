@@ -1,12 +1,14 @@
 require_relative "helper"
 
 ##
-# Exercises the Filestore fixture, a WebDAV-flavored spec that mirrors the
-# shape of a real deployment (the eCorpus API). Where Petstore keeps the happy
-# path small, this fixture stresses the corners a production document needs to
-# survive: component-level `$ref` reuse of parameters/responses/headers,
-# `x-`-prefixed extension methods, namespaced XML, and `additionalProperties`
-# maps. If any of these regress, the gem would break on deployment.
+# Exercises the Filestore fixture, a WebDAV-flavored OpenAPI 3.2 spec that
+# mirrors the shape of a real deployment (the eCorpus API). Where Petstore
+# stays a pristine 3.1 happy path, this fixture stresses the corners a
+# production document needs to survive: component-level `$ref` reuse of
+# parameters/responses/headers, WebDAV methods both as 3.2
+# `additionalOperations` and as legacy `x-` extension methods, 3.2 tag
+# summaries, namespaced XML, and `additionalProperties` maps. If any of these
+# regress, the gem would break on deployment.
 class TestFilestore < Minitest::Test
   def setup
     @logger = CollectingLogger.new
@@ -25,10 +27,29 @@ class TestFilestore < Minitest::Test
 
   def test_extension_methods_are_enumerated
     webdav = @doc.operations.select { |op| op["raw_method"].start_with?("x-") }
-    assert_equal %w[copy mkcol move propfind], webdav.map { |op| op["method"] }.uniq.sort
+    assert_equal %w[mkcol propfind], webdav.map { |op| op["method"] }.uniq.sort
     propfind = operation("propfindDocuments")
     assert_equal "propfind", propfind["method"]
     assert_equal "x-propfind", propfind["raw_method"]
+  end
+
+  def test_additional_operations_are_enumerated
+    # OpenAPI 3.2 `additionalOperations`: WebDAV methods keyed by their
+    # (uppercase) HTTP method name, normalized like any other operation and
+    # inheriting the path-level `$ref`'d parameters.
+    copy = operation("copyFile")
+    assert_equal "copy", copy["method"]
+    assert_equal "COPY", copy["raw_method"]
+    assert_equal "/documents/{docId}/{filePath:.*}", copy["path"]
+    assert_equal %w[docId filePath], copy["grouped_parameters"]["path"].map { |p| p["name"] }.sort
+    assert_equal "move", operation("moveFile")["method"]
+  end
+
+  def test_tag_summary_passes_through
+    # OpenAPI 3.2 Tag Object `summary` is plain data on the tag hash; tags
+    # must pass through untouched so templates can read it.
+    assert_equal %w[Documents Administration],
+      @doc.tags.map { |t| t["summary"] }
   end
 
   def test_every_tag_has_operations

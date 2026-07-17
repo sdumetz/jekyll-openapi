@@ -14,7 +14,7 @@ module JekyllOpenAPI
   # page needs. `$ref`s stay navigable but keep their names (see Reference), so
   # templates can link named schemas instead of inlining them.
   class Document
-    HTTP_METHODS = %w[get put post delete options head patch trace].freeze
+    HTTP_METHODS = %w[get put post delete options head patch trace query].freeze
     PATH_ITEM_FIELDS = %w[summary description servers parameters $ref].freeze
 
     attr_reader :data
@@ -116,30 +116,47 @@ module JekyllOpenAPI
         # follow it so referenced operations are not silently dropped.
         path_item = follow(path_item)
         next [] unless path_item.is_a?(Hash)
-        path_item.filter_map do |key, operation|
-          next if PATH_ITEM_FIELDS.include?(key)
-          next unless HTTP_METHODS.include?(key) || key.start_with?("x-")
-          operation = follow(operation)
-          next unless operation.is_a?(Hash)
-          # `x-` is OpenAPI's extension mechanism, not a method namespace: a
-          # path-item extension is only an operation when it actually carries an
-          # Operation Object. `operationId`/`responses` mark one; vendor metadata
-          # (x-internal, x-codegen, …) has neither and must not become a phantom
-          # method. Standard HTTP verbs are always operations.
-          next if key.start_with?("x-") &&
-            !(operation.key?("operationId") || operation.key?("responses"))
+        path_item.flat_map do |key, value|
+          if key == "additionalOperations"
+            # OpenAPI 3.2: a map of custom HTTP method name => Operation Object.
+            value = follow(value)
+            next [] unless value.is_a?(Hash)
+            value.filter_map do |method, operation|
+              build_operation(path, path_item, method.downcase, method, operation)
+            end
+          else
+            next [] if PATH_ITEM_FIELDS.include?(key)
+            next [] unless HTTP_METHODS.include?(key) || key.start_with?("x-")
+            operation = follow(value)
+            # `x-` is OpenAPI's extension mechanism, not a method namespace: a
+            # path-item extension is only an operation when it actually carries an
+            # Operation Object. `operationId`/`responses` mark one; vendor metadata
+            # (x-internal, x-codegen, …) has neither and must not become a phantom
+            # method. Standard HTTP verbs are always operations.
+            next [] if operation.is_a?(Hash) && key.start_with?("x-") &&
+              !(operation.key?("operationId") || operation.key?("responses"))
 
-          params = Parameters.merge(path_item["parameters"], operation["parameters"])
-          {
-            "path" => path,
-            "method" => key.delete_prefix("x-"),
-            "raw_method" => key,
-            "operation" => operation,
-            "parameters" => params,
-            "grouped_parameters" => Parameters.group(params, logger: @logger),
-          }
+            [build_operation(path, path_item, key.delete_prefix("x-"), key, operation)].compact
+          end
         end
       end
+    end
+
+    # @return [Hash, nil] a normalized operation entry, or nil when `operation`
+    #   is not an Operation Object
+    def build_operation(path, path_item, method, raw_method, operation)
+      operation = follow(operation)
+      return unless operation.is_a?(Hash)
+
+      params = Parameters.merge(path_item["parameters"], operation["parameters"])
+      {
+        "path" => path,
+        "method" => method,
+        "raw_method" => raw_method,
+        "operation" => operation,
+        "parameters" => params,
+        "grouped_parameters" => Parameters.group(params, logger: @logger),
+      }
     end
 
     # Resolve a $ref used where a mapping (path item / operation) is expected.

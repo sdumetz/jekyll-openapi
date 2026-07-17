@@ -1,7 +1,9 @@
 # jekyll-openapi
 
 A (mostly) spec-compliant [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) toolkit for
-Liquid-based static site generators (Jekyll in particular).
+Liquid-based static site generators (Jekyll in particular), with partial
+[OpenAPI 3.2](https://spec.openapis.org/oas/v3.2.0) support (see
+[OpenAPI 3.2 support](#openapi-32-support)).
 
 It deliberately does **not** render HTML. The gem provides:
 
@@ -75,16 +77,17 @@ title: API Reference
 operation, grouped by tag. That's a complete, working integration.
 
 `oapi_operations` already does the tedious parts for you: it skips
-non-operation path-item keys, handles `x-` extension methods, filters by tag,
-and merges path-level parameters into each operation.
+non-operation path-item keys, handles `x-` extension methods and OpenAPI 3.2
+`additionalOperations`, filters by tag, and merges path-level parameters into
+each operation.
 
 Each `op` in the loop is a plain Hash you can traverse further:
 
 | key                    | content                                              |
 |------------------------|------------------------------------------------------|
 | `"path"`               | `"/pets/{petId}"`                                    |
-| `"method"`             | normalized method, `x-` prefix stripped (`"mkcol"`)  |
-| `"raw_method"`         | the literal key (`"x-mkcol"`)                        |
+| `"method"`             | normalized method, lowercase, `x-` prefix stripped (`"mkcol"`) |
+| `"raw_method"`         | the literal key (`"x-mkcol"`, `"MKCOL"`)             |
 | `"operation"`          | the Operation object, dereferenced                   |
 | `"parameters"`         | path-level + operation-level parameters, merged (operation wins on same name/location) |
 | `"grouped_parameters"` | same, grouped: `{"query" => [...], "path" => [...], "header" => [...], "cookie" => [...]}` |
@@ -159,6 +162,47 @@ when followed; recursive schemas terminate (rendered as a link, or their name in
 the text renderers); invalid schemas render as `""`. Your build never breaks on
 a bad spec.
 
+## OpenAPI 3.2 support
+
+Partial. Because the model hands templates plain hashes, most new 3.2 *fields*
+flow through untouched and are usable today; "supported" below means the
+library actively understands the feature, "passthrough" means the raw data
+reaches your template but no helper interprets it.
+
+Supported:
+
+- [x] `additionalOperations` — enumerated by `oapi_operations` like any other
+  operation, with path-level parameters merged; `method` is the lowercased
+  method name, `raw_method` the literal key (`"PROPFIND"`). Gives webDAV-style
+  APIs first-class treatment (previously only reachable via `x-` methods).
+- [x] The `query` HTTP method — recognized as a first-class path-item key.
+- [x] Tag `summary` — passes through `oapi_tags` (tested); use it as a short
+  display name where `description` is prose.
+
+Passthrough (data reaches templates, no helper logic):
+
+- [ ] Tag `parent` / `kind` — the fields are readable, but `oapi_operations`
+  and `oapi_tags` treat tags as a flat list: no hierarchy building, no
+  filtering by kind.
+- [ ] Response `summary`, Server `name` — readable on the raw objects.
+- [ ] Security scheme additions (`deviceAuthorization` flow,
+  `oauth2MetadataUrl`, `deprecated`) — readable via `oapi_security_schemes`.
+
+Not supported (TODO):
+
+- [ ] `in: querystring` parameters — `oapi_parameters` groups by the four 3.1
+  locations and warns-and-drops anything else, including `querystring`.
+- [ ] Streaming / sequential media types — `itemSchema`, `itemEncoding` and
+  `prefixEncoding` are ignored by the schema renderers and `oapi_examples`.
+- [ ] Example Object `dataValue` / `serializedValue` — `oapi_examples` only
+  reads `value`.
+- [ ] `xml.nodeType` — the XML renderer still keys off the 3.1 `attribute` /
+  `wrapped` flags.
+- [ ] `$self` and multi-document descriptions — consistent with the existing
+  local-`$ref`s-only policy.
+- [ ] `components.mediaTypes` reuse — untested; generic local `$ref`
+  resolution may already handle it, but no guarantees.
+
 ## Compliance notes
 
 Intentional simplifications, in the spirit of "readable docs over exhaustive
@@ -178,7 +222,9 @@ fidelity":
 rake test          # or: ruby -Ilib -Itest test/test_<name>.rb
 ```
 
-Tests run against generic fixtures (`test/fixtures/petstore.yml`); when the gem
+Tests run against generic fixtures (`test/fixtures/petstore.yml`, a pristine
+OpenAPI 3.1 document, and `test/fixtures/filestore.yml`, a WebDAV-flavored
+OpenAPI 3.2 one); when the gem
 sources live inside the eCorpus_doc repository, an extra integration suite runs
 the whole pipeline over the real eCorpus API definition.
 </content>
